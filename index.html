@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Formly — Build Beautiful Forms</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    * { font-family: 'Inter', sans-serif; }
+    :root { --accent: #6366f1; --accent-hover: #4f46e5; --accent-light: #eef2ff; --accent-dark: #3730a3; }
+    .question-enter { animation: slideUp 0.3s ease-out; }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+    .progress-bar { transition: width 0.4s ease; }
+    input:focus, textarea:focus, select:focus { outline: none; box-shadow: 0 0 0 2px var(--accent); }
+    .question-card:hover .drag-handle { opacity: 1; }
+    .drag-handle { opacity: 0; transition: opacity 0.15s; }
+    .condition-flash { animation: flash 0.6s ease; }
+    @keyframes flash { 0% { background-color: var(--accent-light); } 100% { background-color: transparent; } }
+    /* Debug console */
+    #debugConsole {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      background: #1e1e2e; color: #a6e3a1; font-family: 'Menlo', monospace;
+      font-size: 12px; max-height: 200px; overflow-y: auto;
+      border-top: 2px solid #45475a; z-index: 100;
+      transform: translateY(100%); transition: transform 0.2s;
+    }
+    #debugConsole.open { transform: translateY(0); }
+    #debugConsole .log-entry { padding: 2px 12px; border-bottom: 1px solid #313244; }
+    #debugConsole .log-entry.error { color: #f38ba8; }
+    #debugConsole .log-entry.info { color: #89b4fa; }
+    #debugConsole .log-entry.success { color: #a6e3a1; }
+    #debugToggle {
+      position: fixed; bottom: 8px; right: 8px; z-index: 101;
+      background: #313244; color: #cdd6f4; border: none; border-radius: 6px;
+      padding: 4px 10px; font-size: 11px; cursor: pointer; font-family: monospace;
+    }
+    #debugToggle:hover { background: #45475a; }
+    /* Dashboard overlay */
+    #dashboard {
+      position: fixed; inset: 0; background: #f9fafb; z-index: 200;
+      overflow-y: auto; display: none;
+    }
+    #dashboard.open { display: block; }
+    /* Theme picker */
+    .theme-swatch {
+      width: 24px; height: 24px; border-radius: 50%; cursor: pointer;
+      border: 2px solid transparent; transition: border-color 0.15s, transform 0.15s;
+    }
+    .theme-swatch:hover { transform: scale(1.15); }
+    .theme-swatch.active { border-color: #111; box-shadow: 0 0 0 2px white; }
+    /* Toast */
+    #toast {
+      position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%) translateY(20px);
+      background: #1e293b; color: white; padding: 8px 20px; border-radius: 8px;
+      font-size: 13px; opacity: 0; transition: opacity 0.3s, transform 0.3s; z-index: 300;
+      pointer-events: none;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+
+  <!-- Top Nav -->
+  <nav class="bg-white border-b border-gray-200 px-6 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <button onclick="showDashboard()" class="w-8 h-8 rounded-lg flex items-center justify-center transition hover:bg-gray-100" style="background: var(--accent);">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+        </svg>
+      </button>
+      <span class="text-xl font-bold text-gray-900">Formly</span>
+      <span id="formNameNav" class="text-sm text-gray-400 ml-2 hidden"></span>
+    </div>
+    <div class="flex items-center gap-2">
+      <!-- Theme picker -->
+      <div id="themePicker" class="flex items-center gap-1.5 mr-2 hidden">
+        <div class="theme-swatch active" style="background: #6366f1" onclick="setAccent('#6366f1', this)" title="Indigo"></div>
+        <div class="theme-swatch" style="background: #3b82f6" onclick="setAccent('#3b82f6', this)" title="Blue"></div>
+        <div class="theme-swatch" style="background: #10b981" onclick="setAccent('#10b981', this)" title="Green"></div>
+        <div class="theme-swatch" style="background: #f59e0b" onclick="setAccent('#f59e0b', this)" title="Amber"></div>
+        <div class="theme-swatch" style="background: #ef4444" onclick="setAccent('#ef4444', this)" title="Red"></div>
+        <div class="theme-swatch" style="background: #8b5cf6" onclick="setAccent('#8b5cf6', this)" title="Purple"></div>
+        <div class="theme-swatch" style="background: #ec4899" onclick="setAccent('#ec4899', this)" title="Pink"></div>
+        <div class="theme-swatch" style="background: #14b8a6" onclick="setAccent('#14b8a6', this)" title="Teal"></div>
+        <input type="color" id="customColor" value="#6366f1" onchange="setAccent(this.value, null)" class="w-6 h-6 rounded cursor-pointer border-none" title="Custom color">
+      </div>
+      <button onclick="togglePreview()" class="text-sm font-medium text-gray-600 hover:text-gray-900 px-3 py-2 rounded-lg hover:bg-gray-100 transition">
+        Preview
+      </button>
+      <button onclick="exportCSV()" id="csvBtn" class="text-sm font-medium text-gray-600 hover:text-gray-900 px-3 py-2 rounded-lg hover:bg-gray-100 transition hidden">
+        CSV
+      </button>
+      <button onclick="exportForm()" class="text-sm font-medium text-white px-4 py-2 rounded-lg transition" style="background: var(--accent);">
+        Export HTML
+      </button>
+    </div>
+  </nav>
+
+  <!-- Main Layout -->
+  <div id="mainLayout" class="flex" style="height: calc(100vh - 57px);">
+
+    <!-- Builder Panel -->
+    <div id="builderPanel" class="w-1/2 overflow-y-auto p-6">
+      <!-- Form Title -->
+      <div class="mb-6">
+        <input type="text" id="formTitle" value="My Form"
+          class="text-2xl font-bold text-gray-900 bg-transparent border-none w-full placeholder-gray-300"
+          placeholder="Form title..." oninput="autoSave()">
+        <input type="text" id="formDescription" value="Fill this out, it'll be quick."
+          class="text-gray-500 bg-transparent border-none w-full mt-1 placeholder-gray-300"
+          placeholder="Add a description..." oninput="autoSave()">
+      </div>
+
+      <!-- Questions List -->
+      <div id="questionsList" class="space-y-3"></div>
+
+      <!-- Add Question -->
+      <button onclick="addQuestion()" class="w-full mt-4 py-3 border-2 border-dashed border-gray-300 rounded-xl text-gray-500 hover:border-indigo-400 hover:text-indigo-600 hover:bg-indigo-50 transition flex items-center justify-center gap-2 font-medium">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+        </svg>
+        Add question
+      </button>
+    </div>
+
+    <!-- Preview Panel -->
+    <div id="previewPanel" class="w-1/2 bg-gray-900 flex items-center justify-center p-6 hidden">
+      <div class="w-full max-w-lg">
+        <div id="previewFrame" class="bg-white rounded-2xl shadow-2xl overflow-hidden min-h-[500px]">
+          <div class="h-1 bg-gray-100">
+            <div id="previewProgress" class="h-full progress-bar" style="width: 0%; background: var(--accent);"></div>
+          </div>
+          <div id="previewContent" class="p-8"></div>
+          <div id="previewNav" class="px-8 pb-8 flex justify-between items-center">
+            <button id="prevBtn" onclick="prevQuestion()" class="text-sm font-medium text-gray-500 hover:text-gray-700 transition">← Back</button>
+            <button id="nextBtn" onclick="nextQuestion()" class="text-sm font-medium text-white px-6 py-2.5 rounded-lg transition" style="background: var(--accent);">OK →</button>
+          </div>
+        </div>
+        <div class="mt-4 flex justify-center gap-2">
+          <button onclick="resetPreview()" class="text-xs text-gray-400 hover:text-white transition px-3 py-1.5 rounded bg-gray-800 hover:bg-gray-700">Reset</button>
+          <span class="text-xs text-gray-500 px-3 py-1.5">Press <kbd class="bg-gray-700 px-1.5 py-0.5 rounded text-gray-300">Enter</kbd> to advance</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dashboard -->
+  <div id="dashboard">
+    <div class="max-w-4xl mx-auto p-8">
+      <div class="flex items-center justify-between mb-8">
+        <div>
+          <h1 class="text-3xl font-bold text-gray-900">My Forms</h1>
+          <p class="text-gray-500 mt-1" id="formCountLabel">0 forms</p>
+        </div>
+        <div class="flex gap-3">
+          <button onclick="importForm()" class="text-sm font-medium text-gray-600 hover:text-gray-900 px-4 py-2.5 rounded-lg border border-gray-300 hover:bg-gray-50 transition">
+            Import HTML
+          </button>
+          <button onclick="createNewForm()" class="text-sm font-medium text-white px-5 py-2.5 rounded-lg transition" style="background: var(--accent);">
+            + New Form
+          </button>
+        </div>
+      </div>
+      <div id="formsList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </div>
+  </div>
+
+  <!-- Debug Console -->
+  <button id="debugToggle" onclick="toggleDebug()">console</button>
+  <div id="debugConsole">
+    <div style="padding: 4px 12px; background: #181825; color: #cba6f7; font-weight: bold; border-bottom: 1px solid #45475a;">
+      Formly Debug Console
+      <span style="float:right; cursor:pointer" onclick="clearDebug()">clear</span>
+    </div>
+    <div id="debugLog"></div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast"></div>
+
+  <!-- Hidden file input for import -->
+  <input type="file" id="importInput" accept=".html,.json" class="hidden" onchange="handleImport(event)">
+
+<script>
+// ─── Debug Console ──────────────────────────────────────────
+let debugOpen = false;
+function toggleDebug() {
+  debugOpen = !debugOpen;
+  document.getElementById('debugConsole').classList.toggle('open', debugOpen);
+}
+function clearDebug() { document.getElementById('debugLog').innerHTML = ''; }
+function log(msg, type = 'info') {
+  const el = document.getElementById('debugLog');
+  const entry = document.createElement('div');
+  entry.className = 'log-entry ' + type;
+  entry.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  el.appendChild(entry);
+  el.scrollTop = el.scrollHeight;
+}
+
+// ─── Toast ──────────────────────────────────────────────────
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+// ─── Theme ──────────────────────────────────────────────────
+function setAccent(color, swatchEl) {
+  const r = parseInt(color.slice(1,3),16);
+  const g = parseInt(color.slice(3,5),16);
+  const b = parseInt(color.slice(5,7),16);
+  const light = `rgb(${Math.min(255,r+150)},${Math.min(255,g+150)},${Math.min(255,b+150)})`;
+  const hover = `rgb(${Math.max(0,r-20)},${Math.max(0,g-20)},${Math.max(0,b-20)})`;
+  document.documentElement.style.setProperty('--accent', color);
+  document.documentElement.style.setProperty('--accent-hover', hover);
+  document.documentElement.style.setProperty('--accent-light', light);
+  // Update swatches
+  document.querySelectorAll('.theme-swatch').forEach(s => s.classList.remove('active'));
+  if (swatchEl) swatchEl.classList.add('active');
+  document.getElementById('customColor').value = color;
+  // Update buttons
+  document.querySelectorAll('[style*="background: var(--accent)"]').forEach(el => el.style.background = color);
+  // Save theme preference
+  if (currentFormId) {
+    const forms = loadForms();
+    if (forms[currentFormId]) {
+      forms[currentFormId].theme = color;
+      saveForms(forms);
+    }
+  }
+  renderQuestions();
+  if (!document.getElementById('previewPanel').classList.contains('hidden')) {
+    const visible = getVisibleQuestions();
+    if (visible[currentPreviewIndex]) renderPreviewQuestion(visible[currentPreviewIndex], currentPreviewIndex, visible.length);
+  }
+}
+
+// ─── State ──────────────────────────────────────────────────
+let questions = [];
+let nextId = 1;
+let currentPreviewIndex = -1;
+let previewResponses = {};
+let draggedIndex = null;
+let currentFormId = null;
+let autosaveTimer = null;
+
+function genId() { return nextId++; }
+
+// ─── Storage ────────────────────────────────────────────────
+const STORAGE_KEY = 'formly_forms';
+
+function loadForms() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; }
+  catch { return {}; }
+}
+function saveForms(forms) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(forms));
+}
+function getCurrentForm() {
+  if (!currentFormId) return null;
+  return loadForms()[currentFormId] || null;
+}
+
+function autoSave() {
+  if (!currentFormId) return;
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(() => {
+    const forms = loadForms();
+    const title = document.getElementById('formTitle').value || 'Untitled';
+    forms[currentFormId] = {
+      ...forms[currentFormId],
+      title,
+      description: document.getElementById('formDescription').value,
+      questions,
+      nextId,
+      theme: forms[currentFormId]?.theme || '#6366f1',
+      updatedAt: Date.now(),
+    };
+    saveForms(forms);
+    log('Auto-saved', 'success');
+  }, 500);
+}
+
+function loadForm(id) {
+  const forms = loadForms();
+  const form = forms[id];
+  if (!form) return;
+  currentFormId = id;
+  questions = form.questions || [];
+  nextId = form.nextId || (questions.length ? Math.max(...questions.map(q=>q.id)) + 1 : 1);
+  document.getElementById('formTitle').value = form.title || '';
+  document.getElementById('formDescription').value = form.description || '';
+  if (form.theme) setAccent(form.theme, null); // currentFormId is set above, so theme saves
+  previewResponses = {};
+  currentPreviewIndex = -1;
+  renderQuestions();
+  document.getElementById('formNameNav').textContent = form.title || 'Untitled';
+  document.getElementById('formNameNav').classList.remove('hidden');
+  document.getElementById('themePicker').classList.remove('hidden');
+  document.getElementById('csvBtn').classList.remove('hidden');
+  // Close dashboard
+  document.getElementById('dashboard').classList.remove('open');
+  log(`Loaded form "${form.title}" (${questions.length} questions)`, 'success');
+}
+
+function createNewForm() {
+  const id = 'f_' + Date.now();
+  const forms = loadForms();
+  forms[id] = {
+    title: 'Untitled Form',
+    description: '',
+    questions: [],
+    nextId: 1,
+    theme: '#6366f1',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    responses: [],
+  };
+  saveForms(forms);
+  loadForm(id);
+  renderDashboard();
+}
+
+function deleteForm(id) {
+  if (!confirm('Delete this form?')) return;
+  const forms = loadForms();
+  delete forms[id];
+  saveForms(forms);
+  if (currentFormId === id) {
+    currentFormId = null;
+    questions = [];
+    nextId = 1;
+    renderQuestions();
+    document.getElementById('formNameNav').classList.add('hidden');
+  }
+  renderDashboard();
+  toast('Form deleted');
+}
+
+function duplicateForm(id) {
+  const forms = loadForms();
+  const orig = forms[id];
+  if (!orig) return;
+  const newId = 'f_' + Date.now();
+  forms[newId] = {
+    ...JSON.parse(JSON.stringify(orig)),
+    title: orig.title + ' (copy)',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+  saveForms(forms);
+  renderDashboard();
+  toast('Form duplicated');
+}
+
+// ─── Dashboard ──────────────────────────────────────────────
+function showDashboard() {
+  document.getElementById('dashboard').classList.add('open');
+  renderDashboard();
+}
+
+function renderDashboard() {
+  const forms = loadForms();
+  const entries = Object.entries(forms).sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0));
+  document.getElementById('formCountLabel').textContent = `${entries.length} form${entries.length !== 1 ? 's' : ''}`;
+  const container = document.getElementById('formsList');
+
+  if (entries.length === 0) {
+    container.innerHTML = `
+      <div class="col-span-full text-center py-16">
+        <div class="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4" style="background: var(--accent-light);">
+          <svg class="w-8 h-8" style="color: var(--accent);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+          </svg>
+        </div>
+        <h3 class="text-lg font-semibold text-gray-900 mb-1">No forms yet</h3>
+        <p class="text-gray-500 mb-4">Create your first form to get started</p>
+        <button onclick="createNewForm()" class="text-sm font-medium text-white px-5 py-2.5 rounded-lg transition" style="background: var(--accent);">
+          + Create form
+        </button>
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = entries.map(([id, form]) => {
+    const qCount = (form.questions || []).length;
+    const rCount = (form.responses || []).length;
+    const updated = form.updatedAt ? timeAgo(form.updatedAt) : 'never';
+    const isActive = id === currentFormId;
+    return `
+      <div class="bg-white rounded-xl border ${isActive ? 'border-indigo-400 ring-2 ring-indigo-100' : 'border-gray-200'} p-5 hover:shadow-md transition cursor-pointer" onclick="loadForm('${id}')">
+        <div class="flex items-start justify-between mb-3">
+          <div class="w-10 h-10 rounded-lg flex items-center justify-center" style="background: ${form.theme || '#6366f1'}20;">
+            <svg class="w-5 h-5" style="color: ${form.theme || '#6366f1'};" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+            </svg>
+          </div>
+          <div class="flex gap-1">
+            <button onclick="event.stopPropagation();duplicateForm('${id}')" class="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded transition" title="Duplicate">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+            </button>
+            <button onclick="event.stopPropagation();deleteForm('${id}')" class="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded transition" title="Delete">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+            </button>
+          </div>
+        </div>
+        <h3 class="font-semibold text-gray-900 mb-1 truncate">${esc(form.title || 'Untitled')}</h3>
+        <p class="text-sm text-gray-500 mb-3 truncate">${esc(form.description || 'No description')}</p>
+        <div class="flex items-center gap-4 text-xs text-gray-400">
+          <span>${qCount} question${qCount !== 1 ? 's' : ''}</span>
+          <span>${rCount} response${rCount !== 1 ? 's' : ''}</span>
+          <span>Updated ${updated}</span>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function timeAgo(ts) {
+  const diff = Date.now() - ts;
+  if (diff < 60000) return 'just now';
+  if (diff < 3600000) return Math.floor(diff / 60000) + 'm ago';
+  if (diff < 86400000) return Math.floor(diff / 3600000) + 'h ago';
+  return Math.floor(diff / 86400000) + 'd ago';
+}
+
+// ─── Import ─────────────────────────────────────────────────
+function importForm() {
+  document.getElementById('importInput').click();
+}
+
+function handleImport(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const text = e.target.result;
+    // Try JSON first
+    try {
+      const data = JSON.parse(text);
+      if (data.questions) {
+        const id = 'f_' + Date.now();
+        const forms = loadForms();
+        forms[id] = {
+          title: data.title || 'Imported Form',
+          description: data.description || '',
+          questions: data.questions,
+          nextId: data.questions.length ? Math.max(...data.questions.map(q => q.id)) + 1 : 1,
+          theme: '#6366f1',
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          responses: [],
+        };
+        saveForms(forms);
+        loadForm(id);
+        toast('Form imported from JSON');
+        return;
+      }
+    } catch {}
+    // Try HTML (export format embeds JSON as `const F={...}`)
+    const match = text.match(/const F=(\{[\s\S]*?\});/);
+    if (match) {
+      try {
+        const data = JSON.parse(match[1]);
+        const id = 'f_' + Date.now();
+        const forms = loadForms();
+        forms[id] = {
+          title: data.title || 'Imported Form',
+          description: data.description || '',
+          questions: data.questions || [],
+          nextId: (data.questions || []).length ? Math.max(...data.questions.map(q => q.id)) + 1 : 1,
+          theme: '#6366f1',
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          responses: [],
+        };
+        saveForms(forms);
+        loadForm(id);
+        toast('Form imported from HTML');
+        return;
+      } catch {}
+    }
+    toast('Could not parse file — use .html or .json from Formly');
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+// ─── Question Types ─────────────────────────────────────────
+const QUESTION_TYPES = [
+  { value: 'short_text', label: 'Short text' },
+  { value: 'long_text', label: 'Long text' },
+  { value: 'email', label: 'Email' },
+  { value: 'number', label: 'Number' },
+  { value: 'multiple_choice', label: 'Multiple choice' },
+  { value: 'yes_no', label: 'Yes / No' },
+  { value: 'rating', label: 'Rating (1-5)' },
+];
+
+// ─── Add Question ───────────────────────────────────────────
+function addQuestion(type = 'short_text', afterIndex = -1) {
+  const q = {
+    id: genId(),
+    type: type,
+    title: '',
+    required: true,
+    options: type === 'multiple_choice' ? ['Option 1', 'Option 2'] : [],
+    condition: { enabled: false, questionId: null, value: '' },
+  };
+  if (afterIndex >= 0) {
+    questions.splice(afterIndex + 1, 0, q);
+  } else {
+    questions.push(q);
+  }
+  log(`Added question #${q.id} (${type})`, 'success');
+  renderQuestions();
+  autoSave();
+  setTimeout(() => {
+    const inputs = document.querySelectorAll('.question-title-input');
+    const idx = afterIndex >= 0 ? afterIndex + 1 : questions.length - 1;
+    if (inputs[idx]) inputs[idx].focus();
+  }, 50);
+}
+
+// ─── Render Builder ─────────────────────────────────────────
+function renderQuestions() {
+  const container = document.getElementById('questionsList');
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#6366f1';
+  container.innerHTML = questions.map((q, i) => {
+    const otherQuestions = questions.filter((_, j) => j !== i);
+
+    let conditionValueHtml = '';
+    if (q.condition.enabled) {
+      const srcQ = questions.find(sq => String(sq.id) === String(q.condition.questionId));
+      if (srcQ && srcQ.type === 'multiple_choice' && srcQ.options.length > 0) {
+        conditionValueHtml = `
+          <select onchange="setConditionValue(${q.id}, this.value)" class="bg-gray-100 rounded px-2 py-1 border-none text-xs">
+            <option value="">Select value...</option>
+            ${srcQ.options.map(opt => `<option value="${esc(opt)}" ${String(q.condition.value) === opt ? 'selected' : ''}>${esc(opt)}</option>`).join('')}
+          </select>`;
+      } else if (srcQ && srcQ.type === 'yes_no') {
+        conditionValueHtml = `
+          <select onchange="setConditionValue(${q.id}, this.value)" class="bg-gray-100 rounded px-2 py-1 border-none text-xs">
+            <option value="">Select value...</option>
+            <option value="Yes" ${q.condition.value === 'Yes' ? 'selected' : ''}>Yes</option>
+            <option value="No" ${q.condition.value === 'No' ? 'selected' : ''}>No</option>
+          </select>`;
+      } else if (srcQ && srcQ.type === 'rating') {
+        conditionValueHtml = `
+          <select onchange="setConditionValue(${q.id}, this.value)" class="bg-gray-100 rounded px-2 py-1 border-none text-xs">
+            <option value="">Select value...</option>
+            ${[1,2,3,4,5].map(n => `<option value="${n}" ${String(q.condition.value) === String(n) ? 'selected' : ''}>${n}</option>`).join('')}
+          </select>`;
+      } else {
+        conditionValueHtml = `
+          <input type="text" value="${esc(q.condition.value || '')}" placeholder="value"
+            class="bg-gray-100 rounded px-2 py-1 border-none w-32 placeholder-gray-400 text-xs"
+            oninput="setConditionValue(${q.id}, this.value)">`;
+      }
+    }
+
+    return `
+      <div class="question-card bg-white rounded-xl border border-gray-200 p-4 hover:shadow-md transition group relative"
+           draggable="true" ondragstart="dragStart(event, ${i})" ondragover="dragOver(event)" ondrop="drop(event, ${i})" ondragend="dragEnd()">
+        <div class="flex items-start gap-3">
+          <div class="drag-handle cursor-grab mt-1 text-gray-300 hover:text-gray-500 select-none" title="Drag to reorder">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>
+          </div>
+          <div class="flex-1 min-w-0">
+            <!-- Header Row -->
+            <div class="flex items-center gap-2 mb-3">
+              <span class="text-xs font-semibold px-2 py-0.5 rounded" style="color: ${accent}; background: ${accent}20;">${i + 1}</span>
+              <select onchange="changeType(${q.id}, this.value)" class="text-xs font-medium text-gray-600 bg-gray-100 border-none rounded px-2 py-1 cursor-pointer hover:bg-gray-200 transition">
+                ${QUESTION_TYPES.map(t => `<option value="${t.value}" ${t.value === q.type ? 'selected' : ''}>${t.label}</option>`).join('')}
+              </select>
+              <label class="ml-auto flex items-center gap-1.5 cursor-pointer">
+                <input type="checkbox" ${q.required ? 'checked' : ''} onchange="toggleRequired(${q.id}, this.checked)" class="rounded border-gray-300" style="accent-color: ${accent};">
+                <span class="text-xs text-gray-500">Required</span>
+              </label>
+              <button onclick="removeQuestion(${q.id})" class="text-gray-300 hover:text-red-500 transition ml-1 p-1">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
+            </div>
+            <!-- Title -->
+            <input type="text" value="${esc(q.title)}" placeholder="Type your question..."
+              class="question-title-input text-gray-900 font-medium bg-transparent border-none w-full text-lg placeholder-gray-300"
+              oninput="updateTitle(${q.id}, this.value); autoSave()">
+            <!-- Options (for multiple choice) -->
+            ${q.type === 'multiple_choice' ? `
+              <div class="mt-3 space-y-2">
+                ${q.options.map((opt, oi) => `
+                  <div class="flex items-center gap-2">
+                    <div class="w-4 h-4 rounded-full border-2 border-gray-300 flex-shrink-0"></div>
+                    <input type="text" value="${esc(opt)}" class="text-sm text-gray-700 bg-transparent border-none flex-1 placeholder-gray-300"
+                      oninput="updateOption(${q.id}, ${oi}, this.value)">
+                    <button onclick="removeOption(${q.id}, ${oi})" class="text-gray-300 hover:text-red-400 text-xs">✕</button>
+                  </div>
+                `).join('')}
+                <button onclick="addOption(${q.id})" class="text-xs hover:font-medium mt-1 transition" style="color: ${accent};">+ Add option</button>
+              </div>
+            ` : ''}
+            <!-- Condition Builder -->
+            <div class="mt-3 pt-3 border-t border-gray-100">
+              <button onclick="toggleCondition(${q.id})" id="condBtn${q.id}"
+                class="text-xs font-medium px-3 py-1.5 rounded-lg transition inline-flex items-center gap-1.5 ${q.condition.enabled ? '' : 'text-gray-400 hover:text-indigo-600 hover:bg-gray-100'}"
+                ${q.condition.enabled ? `style="color: ${accent}; background: ${accent}20;"` : ''}>
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                ${q.condition.enabled ? 'Conditional logic ✓' : 'Add logic'}
+              </button>
+              ${q.condition.enabled ? `
+                <div class="mt-3 p-3 rounded-lg border condition-flash" style="background: ${accent}08; border-color: ${accent}20;">
+                  <div class="flex items-center gap-2 flex-wrap text-xs text-gray-700">
+                    <span class="font-medium text-gray-500">Show this question if</span>
+                    <select onchange="setConditionQuestion(${q.id}, this.value)" class="bg-white rounded px-2 py-1 border border-gray-200 text-xs font-medium">
+                      <option value="">Select question...</option>
+                      ${otherQuestions.map(oq => `<option value="${oq.id}" ${String(q.condition.questionId) === String(oq.id) ? 'selected' : ''}>Q${questions.indexOf(oq)+1}: ${oq.title || 'Untitled'}</option>`).join('')}
+                    </select>
+                    <span class="font-medium text-gray-500">equals</span>
+                    ${conditionValueHtml}
+                  </div>
+                  <p class="text-[10px] text-gray-400 mt-2">This question will only appear if the condition is met.</p>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// ─── Question Actions ───────────────────────────────────────
+function findQ(id) { return questions.find(q => q.id === id); }
+function updateTitle(id, val) { const q = findQ(id); if (q) q.title = val; }
+function updateOption(id, oi, val) { const q = findQ(id); if (q) { q.options[oi] = val; autoSave(); } }
+function addOption(id) { const q = findQ(id); if (q) { q.options.push('New option'); renderQuestions(); autoSave(); } }
+function removeOption(id, oi) { const q = findQ(id); if (q) { q.options.splice(oi, 1); renderQuestions(); autoSave(); } }
+function toggleRequired(id, checked) { const q = findQ(id); if (q) { q.required = checked; autoSave(); } }
+function removeQuestion(id) {
+  const i = questions.findIndex(q => q.id === id);
+  if (i >= 0) {
+    questions.forEach(q => {
+      if (q.condition.enabled && String(q.condition.questionId) === String(id)) {
+        q.condition.enabled = false;
+        q.condition.questionId = null;
+        q.condition.value = '';
+      }
+    });
+    questions.splice(i, 1);
+    log(`Removed question #${id}`, 'info');
+    renderQuestions();
+    autoSave();
+  }
+}
+function changeType(id, type) {
+  const q = findQ(id);
+  if (q) {
+    q.type = type;
+    if (type === 'multiple_choice' && q.options.length === 0) q.options = ['Option 1', 'Option 2'];
+    log(`Changed Q#${id} type to ${type}`, 'info');
+    renderQuestions();
+    autoSave();
+  }
+}
+function toggleCondition(id) {
+  const q = findQ(id);
+  if (!q) { log(`ERROR: Q#${id} not found`, 'error'); return; }
+  q.condition.enabled = !q.condition.enabled;
+  log(`Q#${id} condition ${q.condition.enabled ? 'ENABLED' : 'DISABLED'}`, q.condition.enabled ? 'success' : 'info');
+  renderQuestions();
+  autoSave();
+}
+function setConditionQuestion(id, qId) {
+  const q = findQ(id);
+  if (q) {
+    q.condition.questionId = qId ? Number(qId) : null;
+    q.condition.value = '';
+    log(`Q#${id} condition source → Q#${qId}`, 'info');
+    renderQuestions();
+    autoSave();
+  }
+}
+function setConditionValue(id, val) {
+  const q = findQ(id);
+  if (q) {
+    q.condition.value = val;
+    log(`Q#${id} condition value → "${val}"`, 'info');
+    autoSave();
+  }
+}
+
+// ─── Drag & Drop ────────────────────────────────────────────
+function dragStart(e, i) { draggedIndex = i; e.dataTransfer.effectAllowed = 'move'; e.target.style.opacity = '0.5'; }
+function dragOver(e) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }
+function drop(e, i) {
+  e.preventDefault();
+  if (draggedIndex === null || draggedIndex === i) return;
+  const [moved] = questions.splice(draggedIndex, 1);
+  questions.splice(i, 0, moved);
+  draggedIndex = null;
+  renderQuestions();
+  autoSave();
+}
+function dragEnd() { draggedIndex = null; document.querySelectorAll('.question-card').forEach(c => c.style.opacity = '1'); }
+
+// ─── Preview ────────────────────────────────────────────────
+function togglePreview() {
+  const bp = document.getElementById('builderPanel');
+  const pp = document.getElementById('previewPanel');
+  const isHidden = pp.classList.contains('hidden');
+  if (isHidden) {
+    bp.classList.add('hidden');
+    pp.classList.remove('hidden');
+    startPreview();
+  } else {
+    bp.classList.remove('hidden');
+    pp.classList.add('hidden');
+  }
+}
+
+function startPreview() {
+  currentPreviewIndex = -1;
+  previewResponses = {};
+  log('Preview started', 'info');
+  nextQuestion();
+}
+
+function resetPreview() {
+  previewResponses = {};
+  currentPreviewIndex = -1;
+  document.getElementById('previewProgress').style.width = '0%';
+  nextQuestion();
+}
+
+function getVisibleQuestions() {
+  return questions.filter(q => {
+    if (!q.condition.enabled || q.condition.questionId === null) return true;
+    const response = previewResponses[q.condition.questionId];
+    if (response === undefined || response === null || response === '') return false;
+    return String(response).toLowerCase() === String(q.condition.value).toLowerCase();
+  });
+}
+
+function nextQuestion() {
+  const visible = getVisibleQuestions();
+  if (visible.length === 0) { showPreviewEmpty(); return; }
+  currentPreviewIndex++;
+  if (currentPreviewIndex >= visible.length) { showPreviewComplete(); return; }
+  renderPreviewQuestion(visible[currentPreviewIndex], currentPreviewIndex, visible.length);
+}
+
+function prevQuestion() {
+  const visible = getVisibleQuestions();
+  if (currentPreviewIndex > 0) {
+    currentPreviewIndex--;
+    renderPreviewQuestion(visible[currentPreviewIndex], currentPreviewIndex, visible.length);
+  }
+}
+
+function renderPreviewQuestion(q, idx, total) {
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#6366f1';
+  const pct = total > 0 ? ((idx) / total) * 100 : 0;
+  document.getElementById('previewProgress').style.width = pct + '%';
+  document.getElementById('previewProgress').style.background = accent;
+
+  let inputHtml = '';
+  const currentVal = previewResponses[q.id] || '';
+
+  switch (q.type) {
+    case 'short_text':
+      inputHtml = `<input type="text" id="previewInput" value="${esc(currentVal)}" placeholder="Type your answer..."
+        class="w-full text-2xl font-medium text-gray-900 bg-transparent border-none placeholder-gray-300 py-4"
+        onkeydown="if(event.key==='Enter'){event.preventDefault();saveAndNext(${q.id})}">`;
+      break;
+    case 'long_text':
+      inputHtml = `<textarea id="previewInput" placeholder="Type your answer..."
+        class="w-full text-lg text-gray-900 bg-transparent border-none placeholder-gray-300 py-4 resize-none h-32"
+        onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();saveAndNext(${q.id})}">${esc(currentVal)}</textarea>`;
+      break;
+    case 'email':
+      inputHtml = `<input type="email" id="previewInput" value="${esc(currentVal)}" placeholder="email@example.com"
+        class="w-full text-2xl font-medium text-gray-900 bg-transparent border-none placeholder-gray-300 py-4"
+        onkeydown="if(event.key==='Enter'){event.preventDefault();saveAndNext(${q.id})}">`;
+      break;
+    case 'number':
+      inputHtml = `<input type="number" id="previewInput" value="${esc(currentVal)}" placeholder="0"
+        class="w-full text-2xl font-medium text-gray-900 bg-transparent border-none placeholder-gray-300 py-4"
+        onkeydown="if(event.key==='Enter'){event.preventDefault();saveAndNext(${q.id})}">`;
+      break;
+    case 'multiple_choice':
+      inputHtml = `<div class="space-y-3 mt-4">
+        ${q.options.map(opt => `
+          <button onclick="selectOption(${q.id}, '${esc(opt).replace(/'/g, "\\'")}')"
+            class="w-full text-left px-5 py-4 rounded-xl border-2 transition font-medium text-lg
+            ${currentVal === opt ? 'selected-choice' : 'border-gray-200 hover:border-gray-300 text-gray-700'}"
+            ${currentVal === opt ? `style="border-color: ${accent}; background: ${accent}10; color: ${accent};"` : ''}>
+            ${esc(opt)}
+          </button>
+        `).join('')}
+      </div>`;
+      break;
+    case 'yes_no':
+      inputHtml = `<div class="flex gap-4 mt-4">
+        <button onclick="selectOption(${q.id}, 'Yes')"
+          class="flex-1 py-5 rounded-xl border-2 transition font-semibold text-xl
+          ${currentVal === 'Yes' ? '' : 'border-gray-200 hover:border-gray-300 text-gray-700'}"
+          ${currentVal === 'Yes' ? `style="border-color: ${accent}; background: ${accent}10; color: ${accent};"` : ''}>Yes</button>
+        <button onclick="selectOption(${q.id}, 'No')"
+          class="flex-1 py-5 rounded-xl border-2 transition font-semibold text-xl
+          ${currentVal === 'No' ? '' : 'border-gray-200 hover:border-gray-300 text-gray-700'}"
+          ${currentVal === 'No' ? `style="border-color: ${accent}; background: ${accent}10; color: ${accent};"` : ''}>No</button>
+      </div>`;
+      break;
+    case 'rating':
+      inputHtml = `<div class="flex gap-3 mt-4 justify-center">
+        ${[1,2,3,4,5].map(n => `
+          <button onclick="selectOption(${q.id}, '${n}')"
+            class="w-14 h-14 rounded-xl border-2 transition font-bold text-xl
+            ${String(currentVal) === String(n) ? '' : 'border-gray-200 hover:border-gray-300 text-gray-700'}"
+            ${String(currentVal) === String(n) ? `style="border-color: ${accent}; background: ${accent}10; color: ${accent};"` : ''}>${n}</button>
+        `).join('')}
+      </div>`;
+      break;
+  }
+
+  document.getElementById('previewContent').innerHTML = `
+    <div class="question-enter">
+      <h2 class="text-2xl font-bold text-gray-900">${esc(q.title || 'Untitled question')}</h2>
+      ${q.required ? '<span class="text-xs text-red-400 mt-1">* Required</span>' : ''}
+      ${inputHtml}
+    </div>
+  `;
+
+  document.getElementById('prevBtn').style.visibility = idx > 0 ? 'visible' : 'hidden';
+  const nextBtn = document.getElementById('nextBtn');
+  nextBtn.textContent = idx >= total - 1 ? 'Submit ✓' : 'OK →';
+  nextBtn.style.background = accent;
+
+  setTimeout(() => {
+    const input = document.getElementById('previewInput');
+    if (input && input.tagName !== 'BUTTON') input.focus();
+  }, 100);
+}
+
+function saveAndNext(qId) {
+  const input = document.getElementById('previewInput');
+  if (input) previewResponses[qId] = input.value;
+  nextQuestion();
+}
+
+function selectOption(qId, value) {
+  previewResponses[qId] = value;
+  log(`Response: Q#${qId} = "${value}"`, 'info');
+  setTimeout(() => nextQuestion(), 300);
+}
+
+function showPreviewComplete() {
+  document.getElementById('previewProgress').style.width = '100%';
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#6366f1';
+
+  // Save responses to form
+  if (currentFormId) {
+    const forms = loadForms();
+    if (forms[currentFormId]) {
+      if (!forms[currentFormId].responses) forms[currentFormId].responses = [];
+      forms[currentFormId].responses.push({
+        answers: { ...previewResponses },
+        submittedAt: Date.now(),
+      });
+      saveForms(forms);
+      log(`Response saved (${Object.keys(previewResponses).length} answers)`, 'success');
+    }
+  }
+
+  document.getElementById('previewContent').innerHTML = `
+    <div class="text-center py-12 question-enter">
+      <div class="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4" style="background: ${accent}15;">
+        <svg class="w-8 h-8" style="color: ${accent};" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+        </svg>
+      </div>
+      <h2 class="text-2xl font-bold text-gray-900 mb-2">Thanks for completing this form!</h2>
+      <p class="text-gray-500">Your responses have been recorded.</p>
+      <div class="mt-6 p-4 bg-gray-50 rounded-xl text-left text-sm">
+        <p class="font-semibold text-gray-700 mb-2">Your responses:</p>
+        ${Object.entries(previewResponses).map(([qId, val]) => {
+          const q = questions.find(q => String(q.id) === String(qId));
+          return `<p class="text-gray-600"><span class="font-medium">${esc(q?.title || 'Question')}:</span> ${esc(String(val))}</p>`;
+        }).join('')}
+      </div>
+    </div>
+  `;
+  document.getElementById('previewNav').innerHTML = `
+    <button onclick="resetPreview()" class="text-sm font-medium hover:text-gray-700 transition" style="color: ${accent};">← Start over</button>
+    <div></div>
+  `;
+}
+
+function showPreviewEmpty() {
+  document.getElementById('previewContent').innerHTML = `
+    <div class="text-center py-12"><p class="text-gray-400 text-lg">No questions yet.</p></div>`;
+}
+
+// ─── CSV Export ─────────────────────────────────────────────
+function exportCSV() {
+  if (!currentFormId) return;
+  const forms = loadForms();
+  const form = forms[currentFormId];
+  if (!form || !form.responses || form.responses.length === 0) {
+    toast('No responses to export');
+    return;
+  }
+
+  const headers = form.questions.map(q => q.title || `Question ${q.id}`);
+  const rows = form.responses.map(r => {
+    return form.questions.map(q => {
+      const val = r.answers[String(q.id)] || '';
+      return '"' + String(val).replace(/"/g, '""') + '"';
+    }).join(',');
+  });
+
+  const csv = [headers.map(h => '"' + h.replace(/"/g, '""') + '"').join(','), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = (form.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'responses') + '-responses.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+  log(`Exported ${form.responses.length} responses as CSV`, 'success');
+  toast('CSV downloaded');
+}
+
+// ─── Export HTML ────────────────────────────────────────────
+function exportForm() {
+  if (questions.length === 0) { alert('Add some questions first!'); return; }
+  const title = document.getElementById('formTitle').value || 'My Form';
+  const desc = document.getElementById('formDescription').value;
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#6366f1';
+  const exportData = JSON.stringify({ title, description: desc, questions });
+
+  const html = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(title)}</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Inter',sans-serif}
+body{background:#111827;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:2rem}
+.card{background:#fff;border-radius:1rem;padding:2.5rem;width:100%;max-width:32rem;box-shadow:0 25px 50px -12px rgba(0,0,0,.25)}
+.progress{height:4px;background:#f3f4f6;border-radius:999px;margin-bottom:2rem;overflow:hidden}
+.progress-bar{height:100%;background:${accent};transition:width .4s}
+h1{font-size:1.5rem;font-weight:700;color:#111827;margin-bottom:.25rem}
+.desc{color:#6b7280;font-size:.875rem;margin-bottom:1.5rem}
+h2{font-size:1.5rem;font-weight:700;color:#111827;margin-bottom:1rem}
+.req{color:#f87171;font-size:.75rem}
+input[type=text],input[type=email],input[type=number],textarea{
+width:100%;font-size:1.25rem;font-weight:500;color:#111827;background:transparent;border:none;
+border-bottom:2px solid #e5e7eb;padding:.75rem 0;outline:none;transition:border-color .2s}
+input:focus,textarea:focus{border-color:${accent}}
+textarea{resize:none;height:6rem}
+.choice{width:100%;text-align:left;padding:1rem 1.25rem;border-radius:.75rem;border:2px solid #e5e7eb;
+font-size:1rem;font-weight:500;color:#374151;cursor:pointer;transition:all .15s;background:transparent;margin-bottom:.5rem}
+.choice:hover{border-color:#d1d5db}
+.choice.selected{border-color:${accent};background:${accent}10;color:${accent}}
+.nav{display:flex;justify-content:space-between;align-items:center;margin-top:2rem}
+.btn{font-size:.875rem;font-weight:600;padding:.5rem 1.5rem;border-radius:.5rem;cursor:pointer;border:none;transition:all .15s}
+.btn-back{background:transparent;color:#6b7280}.btn-back:hover{color:#374151}
+.btn-next{background:${accent};color:#fff}.btn-next:hover{opacity:.9}
+.done{text-align:center;padding:3rem 0}
+.done-icon{width:4rem;height:4rem;background:${accent}15;border-radius:9999px;display:flex;align-items:center;justify-content:center;margin:0 auto 1rem}
+.done h2{margin-bottom:.5rem}.done p{color:#6b7280}
+</style></head><body>
+<div class="card" id="app"></div>
+<script>
+const F=${exportData};
+let i=-1,R={},V=[];
+function vis(){return F.questions.filter(q=>{if(!q.condition||!q.condition.enabled||q.condition.questionId===null)return true;const r=R[q.condition.questionId];return r!==undefined&&r!==''&&String(r).toLowerCase()===String(q.condition.value).toLowerCase()})};
+function go(){V=vis();const a=document.getElementById('app');if(!V.length){a.innerHTML='<div class=\"done\"><h2>No questions to show</h2></div>';return}if(i<0){i=0;q()}else if(i>=V.length){done()}else q()}
+function q(){const q=V[i],p=V.length?((i)/V.length)*100:0,c=R[q.id]||'';let inp='';
+if(q.type==='short_text')inp='<input type=\"text\" id=\"pi\" value=\"'+esc(c)+'\" placeholder=\"Type your answer...\" onkeydown=\"if(event.key===\\\\'Enter\\\\')save()\" autofocus>';
+else if(q.type==='long_text')inp='<textarea id=\"pi\" placeholder=\"Type your answer...\" onkeydown=\"if(event.key===\\\\'Enter\\\\'&&!event.shiftKey){event.preventDefault();save()}\">'+esc(c)+'</textarea>';
+else if(q.type==='email')inp='<input type=\"email\" id=\"pi\" value=\"'+esc(c)+'\" placeholder=\"email@example.com\" onkeydown=\"if(event.key===\\\\'Enter\\\\')save()\">';
+else if(q.type==='number')inp='<input type=\"number\" id=\"pi\" value=\"'+esc(c)+'\" placeholder=\"0\" onkeydown=\"if(event.key===\\\\'Enter\\\\')save()\">';
+else if(q.type==='multiple_choice')inp=q.options.map(o=>'<button class=\"choice'+(c===o?' selected':'')+'\" onclick=\"pick('+q.id+',\\\\''+esc(o).replace(/'/g,\"\\\\\\\\'\")+'\\\\')\">'+esc(o)+'</button>').join('');
+else if(q.type==='yes_no')inp='<div style=\"display:flex;gap:1rem\"><button class=\"choice'+(c==='Yes'?' selected':'')+'\" style=\"flex:1\" onclick=\"pick('+q.id+',\\\\'Yes\\\\')\">Yes</button><button class=\"choice'+(c==='No'?' selected':'')+'\" style=\"flex:1\" onclick=\"pick('+q.id+',\\\\'No\\\\')\">No</button></div>';
+else if(q.type==='rating')inp='<div style=\"display:flex;gap:.75rem;justify-content:center\">'+[1,2,3,4,5].map(n=>'<button class=\"choice'+(String(c)===String(n)?' selected':'')+'\" style=\"width:3.5rem;height:3.5rem;display:flex;align-items:center;justify-content:center\" onclick=\"pick('+q.id+',\\\\''+n+'\\\\')\">'+n+'</button>').join('')+'</div>';
+document.getElementById('app').innerHTML='<div class=\"progress\"><div class=\"progress-bar\" style=\"width:'+p+'%\"></div></div><h1>'+esc(F.title)+'</h1>'+(F.description?'<p class=\"desc\">'+esc(F.description)+'</p>':'')+'<h2>'+esc(q.title||'Untitled')+'</h2>'+(q.required?'<span class=\"req\">* Required</span>':'')+inp+'<div class=\"nav\"><button class=\"btn btn-back\"'+(i>0?'':' style=\"visibility:hidden\"')+' onclick=\"bk()\">← Back</button><button class=\"btn btn-next\" onclick=\"save()\">'+(i>=V.length-1?'Submit ✓':'OK →')+'</button></div>';
+setTimeout(()=>{const e=document.getElementById('pi');if(e&&e.tagName!=='BUTTON')e.focus()},100)}
+function save(){const e=document.getElementById('pi');if(e)i<R.length&&(R[V[i].id]=e.value);i++;go()}
+function pick(id,v){R[id]=v;setTimeout(()=>{i++;go()},250)}
+function bk(){if(i>0){i--;go()}}
+function done(){document.getElementById('app').innerHTML='<div class=\"done\"><div class=\"done-icon\"><svg width=\"32\" height=\"32\" fill=\"none\" stroke=\"#16a34a\" viewBox=\"0 0 24 24\"><path stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M5 13l4 4L19 7\"/></svg></div><h2>Thanks for completing this form!</h2><p>Your responses have been recorded.</p></div>'}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;')}
+go();
+<\\/script></body></html>`;
+
+  const blob = new Blob([html], { type: 'text/html' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = (title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'form') + '.html';
+  a.click();
+  URL.revokeObjectURL(url);
+  log('Form exported', 'success');
+}
+
+// ─── Helpers ────────────────────────────────────────────────
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+
+// ─── Keyboard Shortcut ──────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.defaultPrevented) return;
+  if (e.key === 'Enter' && !document.getElementById('previewPanel').classList.contains('hidden')) {
+    const input = document.getElementById('previewInput');
+    if (input && input.tagName !== 'SELECT' && input.tagName !== 'TEXTAREA') {
+      e.preventDefault();
+      const q = getVisibleQuestions()[currentPreviewIndex];
+      if (q && !['multiple_choice','yes_no','rating'].includes(q.type)) {
+        saveAndNext(q.id);
+      }
+    }
+  }
+});
+
+// ─── API (for programmatic access) ──────────────────────────
+window.Formly = {
+  getState: () => ({ questions, title: document.getElementById('formTitle').value, description: document.getElementById('formDescription').value }),
+  addQuestion: (type) => addQuestion(type),
+  removeQuestion: (id) => removeQuestion(id),
+  getQuestions: () => questions,
+  setCondition: (qId, srcQId, value) => {
+    const q = findQ(qId);
+    if (q) { q.condition.enabled = true; q.condition.questionId = srcQId; q.condition.value = value; renderQuestions(); }
+  },
+  exportJSON: () => JSON.stringify({ title: document.getElementById('formTitle').value, questions }, null, 2),
+  importJSON: (json) => { const d = JSON.parse(json); questions = d.questions; nextId = Math.max(...questions.map(q=>q.id), 0) + 1; renderQuestions(); },
+  getForms: () => loadForms(),
+  getCurrentForm: () => getCurrentForm(),
+};
+
+// ─── Init ───────────────────────────────────────────────────
+// Try to load the most recent form, or create a sample
+const forms = loadForms();
+const formIds = Object.keys(forms);
+if (formIds.length > 0) {
+  // Load most recently updated
+  formIds.sort((a, b) => (forms[b].updatedAt || 0) - (forms[a].updatedAt || 0));
+  loadForm(formIds[0]);
+} else {
+  // Create sample form
+  createNewForm();
+  addQuestion('short_text');
+  findQ(1).title = "What's your name?";
+  addQuestion('email');
+  findQ(2).title = "What's your email?";
+  addQuestion('multiple_choice');
+  findQ(3).title = "How did you hear about us?";
+  findQ(3).options = ['Google', 'Twitter', 'Friend', 'Other'];
+  addQuestion('rating');
+  findQ(4).title = "How would you rate this experience?";
+  addQuestion('long_text');
+  findQ(5).title = "Any additional thoughts?";
+  findQ(5).required = false;
+  findQ(5).condition = { enabled: true, questionId: 3, value: 'Friend' };
+  renderQuestions();
+  autoSave();
+  log('Created sample form with 5 questions', 'success');
+  log('Conditional logic demo: Q5 only shows if Q3 = "Friend"', 'info');
+}
+</script>
+</body>
+</html>
